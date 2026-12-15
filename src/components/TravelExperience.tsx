@@ -7,17 +7,16 @@ import type { FormEvent } from 'react'
 import type {
   Country,
   DestinationCard,
-  Media,
   Rating,
+  Region,
   TravelerReview,
-} from '@/payload-types'
-import { submitTravelerReview } from '@/app/(frontend)/actions'
+} from '@/lib/types'
+import { submitTravelerReview, submitTripRequest } from '@/app/actions'
 import { UmbrellaLoader } from '@/components/UmbrellaLoader'
 import { embeddedAssets } from '@/lib/umbrella-assets'
 
 type Screen = 'home' | 'map' | 'countries' | 'catalog' | 'traveler' | 'review' | 'ratings'
 type Language = 'uk' | 'en'
-type Region = Country['region']
 
 const regions: Region[] = [
   'europe',
@@ -78,12 +77,8 @@ const copy = {
   },
 }
 
-function mediaURL(value: string | Media | null | undefined) {
-  return typeof value === 'object' && value?.url ? value.url : null
-}
-
-function relatedCountry(value: string | Country) {
-  return typeof value === 'object' ? value : null
+function mediaURL(value: string | null | undefined) {
+  return value || null
 }
 
 function formatScore(score: number, language: Language) {
@@ -118,11 +113,28 @@ export function TravelExperience({
       ) as Record<Region, Country[]>,
     [countries],
   )
+  const activeCardByCountryId = useMemo(() => {
+    const map = new Map<string, DestinationCard>()
+    for (const card of cards) {
+      if (card.active && !map.has(card.countryId)) {
+        map.set(card.countryId, card)
+      }
+    }
+    return map
+  }, [cards])
+  const mapCountriesByRegion = useMemo(
+    () =>
+      Object.fromEntries(
+        regions.map((item) => {
+          const regionList = countriesByRegion[item]
+          const visibleOnMap = regionList.filter((country) => country.featured)
+          return [item, visibleOnMap.length > 0 ? visibleOnMap : regionList.slice(0, 3)]
+        }),
+      ) as Record<Region, Country[]>,
+    [countriesByRegion],
+  )
   const currentCountry = countries.find((country) => country.id === countryID) ?? countries[0]
-  const regionCards = cards.filter((card) => relatedCountry(card.country)?.region === region)
-  const displayCards = regionCards.length
-    ? regionCards
-    : countriesByRegion[region].filter((country) => country.featured).slice(0, 3)
+  const displayCountries = mapCountriesByRegion[region]
 
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem('language')
@@ -149,23 +161,32 @@ export function TravelExperience({
 
   const chooseRegion = (nextRegion: Region) => {
     setRegion(nextRegion)
-    const first = countriesByRegion[nextRegion][0]
+    const first = mapCountriesByRegion[nextRegion][0] ?? countriesByRegion[nextRegion][0]
     if (first) setCountryID(first.id)
     go('countries')
   }
 
   const submitTrip = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setNotice(
-      language === 'en'
-        ? 'Your travel request has been prepared.'
-        : 'Ваш запит на подорож підготовлено.',
-    )
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    startSubmitting(async () => {
+      const result = await submitTripRequest(form)
+      setNotice(
+        result.success
+          ? language === 'en'
+            ? 'Your travel request has been saved. Our team will contact you shortly.'
+            : 'Ваш запит на подорож збережено. Менеджер зв’яжеться з вами найближчим часом.'
+          : result.error ?? 'Помилка збереження.',
+      )
+      if (result.success) formElement.reset()
+    })
   }
 
   const submitReview = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
     form.set('rating', String(reviewRating))
     startSubmitting(async () => {
       const result = await submitTravelerReview(form)
@@ -176,7 +197,7 @@ export function TravelExperience({
             : 'Дякуємо. Відгук з’явиться після модерації.'
           : result.error ?? 'Помилка збереження.',
       )
-      if (result.success) event.currentTarget.reset()
+      if (result.success) formElement.reset()
     })
   }
 
@@ -310,7 +331,10 @@ export function TravelExperience({
               <button className={`pin pin-${index}`} key={item} onClick={() => chooseRegion(item)} type="button">
                 <i />
                 <span>{regionNames[item][language]}</span>
-                <small>{countriesByRegion[item].length} destinations</small>
+                <small>
+                  {mapCountriesByRegion[item].length}{' '}
+                  {language === 'en' ? 'destinations' : 'напрямків'}
+                </small>
               </button>
             ))}
             <div className="coordinates">SATELLITE VIEW · BLUE MARBLE / NATURAL EARTH</div>
@@ -325,18 +349,20 @@ export function TravelExperience({
               <p className="eyebrow">02 / {c.chooseCountry}</p>
               <h2>{regionNames[region][language]}</h2>
             </div>
-            <p>{language === 'en' ? 'Choose a story worth travelling for.' : 'Оберіть історію, заради якої варто вирушити в дорогу.'}</p>
+            <p>
+              {language === 'en'
+                ? `${displayCountries.length} available destinations in this region. Choose a story worth travelling for.`
+                : `Доступно напрямків у регіоні: ${displayCountries.length}. Оберіть країну для подорожі.`}
+            </p>
           </div>
           <div className="cards">
-            {displayCards.slice(0, 3).map((item, index) => {
-              const card = 'country' in item ? item : null
-              const country = card ? relatedCountry(card.country) : (item as Country)
-              if (!country) return null
-              const image = mediaURL(card?.image) ?? mediaURL(country.image)
+            {displayCountries.map((country, index) => {
+              const card = activeCardByCountryId.get(country.id)
+              const image = mediaURL(card?.imageUrl) ?? mediaURL(country.imageUrl)
               return (
                 <button
                   className={`country-card ${countryID === country.id ? 'selected' : ''}`}
-                  key={item.id}
+                  key={country.id}
                   onClick={() => {
                     setCountryID(country.id)
                     go('traveler')
@@ -344,7 +370,7 @@ export function TravelExperience({
                   type="button"
                 >
                   {image ? <Image alt={countryName(country)} fill sizes="(max-width: 900px) 100vw, 30vw" src={image} /> : <span className="card-placeholder" />}
-                  <span className="card-no">0{index + 1}</span>
+                  <span className="card-no">{String(index + 1).padStart(2, '0')}</span>
                   <div>
                     <small>{regionNames[region][language]} · UMBRELLA ROUTE</small>
                     <h3>{card ? (language === 'en' ? card.titleEn : card.titleUk) : countryName(country)}</h3>
@@ -411,8 +437,8 @@ export function TravelExperience({
       {screen === 'traveler' && currentCountry && (
         <section className="screen form-screen">
           <div className="form-photo">
-            {mediaURL(currentCountry.image) ? (
-              <Image alt={countryName(currentCountry)} fill sizes="46vw" src={mediaURL(currentCountry.image)!} />
+            {mediaURL(currentCountry.imageUrl) ? (
+              <Image alt={countryName(currentCountry)} fill sizes="46vw" src={mediaURL(currentCountry.imageUrl)!} />
             ) : (
               <Image alt="" fill sizes="46vw" src={embeddedAssets.heroRainUmbrella} unoptimized />
             )}
@@ -426,26 +452,31 @@ export function TravelExperience({
             <p className="eyebrow">04 / TRAVELER</p>
             <h2>{language === 'en' ? 'Tell us about your journey' : 'Розкажіть про вашу подорож'}</h2>
             <form onSubmit={submitTrip}>
+              <input name="countryId" type="hidden" value={currentCountry.id} />
               <label>
                 {language === 'en' ? 'Your name' : 'Ваше ім’я'}
-                <input required />
+                <input name="travelerName" required />
               </label>
               <label>
                 {language === 'en' ? 'Contact' : 'Контакт'}
-                <input required type="email" />
+                <input name="contact" required type="text" placeholder={language === 'en' ? 'Phone or email' : 'Телефон або email'} />
               </label>
               <div className="row">
                 <label>
                   {language === 'en' ? 'Start' : 'Початок'}
-                  <input required type="date" />
+                  <input name="startDate" required type="date" />
                 </label>
                 <label>
                   {language === 'en' ? 'End' : 'Завершення'}
-                  <input required type="date" />
+                  <input name="endDate" required type="date" />
                 </label>
               </div>
-              <button className="primary" type="submit">
-                {language === 'en' ? 'Prepare request' : 'Підготувати запит'} →
+              <label>
+                {language === 'en' ? 'Travelers' : 'Кількість мандрівників'}
+                <input defaultValue={2} max={20} min={1} name="travelersCount" required type="number" />
+              </label>
+              <button className="primary" disabled={isSubmitting} type="submit">
+                {isSubmitting ? '...' : language === 'en' ? 'Prepare request' : 'Підготувати запит'} →
               </button>
             </form>
             {notice && <div className="success">{notice}</div>}
@@ -542,7 +573,7 @@ export function TravelExperience({
             </aside>
             <div className="review-list">
               {reviews.slice(0, 9).map((item) => {
-                const country = relatedCountry(item.country)
+                const country = item.country
                 return (
                   <article className="review-card" key={item.id}>
                     <div className="reviewer">

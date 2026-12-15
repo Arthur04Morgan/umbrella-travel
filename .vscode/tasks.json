@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Umbrella Travel: Install dependencies",
+      "type": "shell",
+      "command": "pnpm install",
+      "problemMatcher": []
+    },
+    {
+      "label": "Umbrella Travel: Start",
+      "type": "shell",
+      "command": "pnpm dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Umbrella Travel: Build & Start Production",
+      "type": "shell",
+      "command": "pnpm build && pnpm start",
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}
