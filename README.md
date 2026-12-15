@@ -49,7 +49,7 @@ pnpm dev
 Vite покажет локальную ссылку, обычно:
 
 ```text
-http://localhost:5173
+http://localhost:8443
 ```
 
 Откройте её в Google Chrome.
