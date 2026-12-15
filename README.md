@@ -26,6 +26,7 @@ public/assets/umbrella-mark.png   логотип Umbrella
 
 - [Git](https://git-scm.com/downloads)
 - [Node.js 22 LTS](https://nodejs.org/)
+- [pnpm 10](https://pnpm.io/installation)
 - [VS Code](https://code.visualstudio.com/)
 
 Откройте PowerShell или терминал и выполните:
@@ -36,13 +37,13 @@ cd umbrella-travel
 code .
 ```
 
-## Как запустить в Chrome
+## Как запустить через консоль
 
-В терминале VS Code:
+В PowerShell, командной строке или терминале VS Code:
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Vite покажет локальную ссылку, обычно:
@@ -56,11 +57,21 @@ http://localhost:5173
 > Не открывайте `index.html` двойным кликом и не используйте расширение Live
 > Server. Браузеру нужна обработка React и TypeScript через Vite.
 
+## Как запустить через VS Code
+
+1. Откройте папку проекта в VS Code командой `code .`.
+2. Нажмите `Ctrl+Shift+P` и выберите `Tasks: Run Task`.
+3. При первом запуске выполните `Umbrella Travel: Install dependencies`.
+4. Затем выберите `Umbrella Travel: Start`.
+5. Откройте локальную ссылку из встроенного терминала.
+
+Остановить сервер можно сочетанием `Ctrl+C` в терминале VS Code.
+
 ## Production-проверка
 
 ```bash
-npm run build
-npm run preview
+pnpm build
+pnpm preview
 ```
 
 Готовая оптимизированная версия создаётся в папке `dist`.
